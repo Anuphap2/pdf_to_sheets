@@ -1552,6 +1552,8 @@ input[type="range"]::-webkit-slider-thumb:hover {
   /* Hide all UI navigation, sidebars, headers, buttons */
   .app-header,
   .sidebar,
+  .sidebar-backdrop,
+  .mobile-action-bar,
   .toolbar,
   .progress-bar-container,
   .empty-state,

@@ -1041,6 +1041,52 @@
         updateStatus(false, 'พร้อมใช้งาน');
     }
 
+    function openRealScaleModal() {
+        const activePages = (state.masterPages || []).filter((p) => p && p.included !== false);
+        if (activePages.length === 0) {
+            alert('กรุณาเลือกไฟล์ PDF ก่อนส่องดูขนาดสไลด์จริง');
+            return;
+        }
+
+        const box = document.getElementById('real-scale-box');
+        const meta = document.getElementById('real-scale-meta');
+        if (!box) return;
+
+        box.innerHTML = '';
+        const samplePage = activePages[0];
+        const canvasClone = document.createElement('canvas');
+        canvasClone.width = samplePage.canvas.width;
+        canvasClone.height = samplePage.canvas.height;
+        const ctx = canvasClone.getContext('2d');
+        ctx.drawImage(samplePage.canvas, 0, 0);
+
+        box.appendChild(canvasClone);
+
+        // Calculate physical dimension in cm on paper
+        const paper = PAPER_MM[state.config.paperSize] || PAPER_MM.a4;
+        const orientation = state.config.orientation;
+        const paperW_cm = (orientation === 'landscape' ? paper.h : paper.w) / 10;
+        const printableW_cm = paperW_cm - ((state.config.margin * 2) / 10);
+        const gap_cm = (state.config.gap * 0.264583) / 10;
+        const cols = state.config.columns;
+        const tileW_cm = (printableW_cm - ((cols - 1) * gap_cm)) / cols;
+        const tileH_cm = tileW_cm / (samplePage.aspectRatio || 1.778);
+
+        if (meta) {
+            meta.innerHTML = `ขนาดจริงบนกระดาษพิมพ์: <strong>${tileW_cm.toFixed(1)} ซม. × ${tileH_cm.toFixed(1)} ซม.</strong> (ความละเอียด 300 DPI เวกเตอร์แท้)`;
+        }
+
+        if (elements.modalRealScale) {
+            elements.modalRealScale.classList.remove('hidden');
+        }
+    }
+
+    function closeRealScaleModal() {
+        if (elements.modalRealScale) {
+            elements.modalRealScale.classList.add('hidden');
+        }
+    }
+
     function handlePrint() {
         if (!state.masterPages || state.masterPages.length === 0) return;
 
