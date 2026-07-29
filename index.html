@@ -19,6 +19,9 @@
 
 <body>
     <div class="app-layout">
+        <!-- Backdrop Overlay for Mobile Drawer -->
+        <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
         <!-- Top Navigation Header -->
         <header class="app-header">
             <div class="header-left">
@@ -32,6 +35,10 @@
             </div>
             
             <div class="header-right">
+                <button class="mobile-sidebar-toggle" id="btn-toggle-sidebar" title="ตั้งค่าตารางพิมพ์">
+                    <i class="fa-solid fa-sliders"></i>
+                    <span class="btn-text">ตั้งค่าตาราง</span>
+                </button>
                 <div class="status-pill" id="status-pill">
                     <span class="status-dot"></span>
                     <span class="status-text" id="status-text">พร้อมใช้งาน</span>
@@ -45,6 +52,11 @@
         <div class="app-body">
             <!-- Left Sidebar Controls -->
             <aside class="sidebar" id="sidebar">
+                <div class="sidebar-header-mobile">
+                    <h3><i class="fa-solid fa-sliders"></i> ตั้งค่าตารางพิมพ์</h3>
+                    <button class="btn-icon" id="btn-close-sidebar" title="ปิดเมนู"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+
                 <!-- Dropzone Section -->
                 <section class="control-card upload-section">
                     <div class="card-title-row">
@@ -87,6 +99,19 @@
                                 <i class="fa-solid fa-circle-check"></i> <span id="legibility-badge-text">อ่านได้ชัดเจนสบายตา</span>
                             </span>
                         </div>
+
+                        <!-- Legibility Gauge Meter -->
+                        <div class="legibility-gauge-container">
+                            <div class="legibility-gauge-track">
+                                <div class="legibility-gauge-fill" id="legibility-gauge-fill" style="width: 85%;"></div>
+                            </div>
+                            <div class="gauge-labels">
+                                <span>เล็กเกินไป</span>
+                                <span>ปานกลาง</span>
+                                <span>คมชัดดีเยี่ยม</span>
+                            </div>
+                        </div>
+
                         <div class="dimen-info">
                             <div class="dimen-row">
                                 <span>ขนาดรูปบน A4 จริง:</span>
@@ -111,12 +136,24 @@
                     <div class="control-group">
                         <label class="control-label">โหมดจัดพิมพ์ประหยัดกระดาษ (Slide Presets)</label>
                         <div class="preset-grid">
-                            <button class="btn-preset active" data-preset="auto-max">⚡ คุ้มสุดเต็มแผ่น</button>
-                            <button class="btn-preset" data-preset="2x4">2 × 4 (8 ภาพ - อ่านง่ายมาก)</button>
-                            <button class="btn-preset" data-preset="2x5">2 × 5 (10 ภาพ - มาตรฐาน)</button>
-                            <button class="btn-preset" data-preset="3x5">3 × 5 (15 ภาพ - ประหยัด)</button>
-                            <button class="btn-preset" data-preset="3x6">3 × 6 (18 ภาพ - ตัวเล็ก)</button>
-                            <button class="btn-preset" data-preset="3-col">3 คอลัมน์</button>
+                            <button class="btn-preset active" data-preset="auto-max">
+                                <i class="fa-solid fa-bolt"></i> ⚡ คุ้มสุดเต็มแผ่น
+                            </button>
+                            <button class="btn-preset" data-preset="2x4">
+                                <i class="fa-solid fa-grip"></i> 2 × 4 (8 ภาพ)
+                            </button>
+                            <button class="btn-preset" data-preset="2x5">
+                                <i class="fa-solid fa-table-cells"></i> 2 × 5 (10 ภาพ)
+                            </button>
+                            <button class="btn-preset" data-preset="3x5">
+                                <i class="fa-solid fa-border-all"></i> 3 × 5 (15 ภาพ)
+                            </button>
+                            <button class="btn-preset" data-preset="3x6">
+                                <i class="fa-solid fa-grip-vertical"></i> 3 × 6 (18 ภาพ)
+                            </button>
+                            <button class="btn-preset" data-preset="3-col">
+                                <i class="fa-solid fa-list"></i> 3 คอลัมน์
+                            </button>
                         </div>
                     </div>
 
@@ -251,6 +288,12 @@
                             <span>แสดงเลขหน้าบนรูปภาพ</span>
                         </label>
                     </div>
+
+                    <div class="control-group" style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color); text-align: center;">
+                        <button class="btn-link text-muted" id="btn-reset-settings" title="ล้างค่าที่บันทึกไว้และกลับเป็นค่าเริ่มต้น">
+                            <i class="fa-solid fa-rotate-left"></i> รีเซ็ตตั้งค่าเป็นค่าเริ่มต้น
+                        </button>
+                    </div>
                 </section>
             </aside>
 
@@ -261,28 +304,31 @@
                     <div class="toolbar-left">
                         <div class="view-tabs">
                             <button class="tab-btn active" id="tab-sheets-view">
-                                <i class="fa-solid fa-file-lines"></i> ดูแผ่นพิมพ์ (Sheets)
+                                <i class="fa-solid fa-file-lines"></i> <span class="tab-text">ดูแผ่นพิมพ์</span>
                             </button>
                             <button class="tab-btn" id="tab-grid-view">
-                                <i class="fa-solid fa-border-all"></i> จัดการรายหน้า (Pages)
+                                <i class="fa-solid fa-border-all"></i> <span class="tab-text">จัดการรายหน้า</span>
                             </button>
                         </div>
                     </div>
 
                     <div class="toolbar-right">
                         <button class="btn-secondary" id="btn-real-scale" title="ลองส่องขนาดจริง 100% บนหน้าจอ">
-                            <i class="fa-solid fa-up-right-and-down-left-from-center"></i> ส่องขนาดจริง 100%
+                            <i class="fa-solid fa-up-right-and-down-left-from-center"></i> <span class="btn-text">ขนาดจริง 100%</span>
                         </button>
                         <div class="sheets-counter" id="sheets-counter">
-                            <i class="fa-solid fa-layer-group"></i> รวม <strong id="total-sheets-val">0</strong> แผ่น (<span id="items-per-sheet-info">0 รูป/แผ่น</span>)
+                            <i class="fa-solid fa-layer-group"></i> <strong id="total-sheets-val">0</strong> แผ่น (<span id="items-per-sheet-info">0 รูป/แผ่น</span>)
                         </div>
                         <div class="zoom-controls">
                             <button class="btn-icon" id="btn-zoom-out" title="ย่อ"><i class="fa-solid fa-minus"></i></button>
                             <span class="zoom-level" id="zoom-level">100%</span>
                             <button class="btn-icon" id="btn-zoom-in" title="ขยาย"><i class="fa-solid fa-plus"></i></button>
                         </div>
-                        <button class="btn-primary" id="print-btn" disabled>
-                            <i class="fa-solid fa-print"></i> พิมพ์ / ดาวน์โหลด PDF
+                        <button class="btn-primary" id="btn-download-pdf" disabled title="ดาวน์โหลดไฟล์ PDF ตรงเข้าเครื่อง">
+                            <i class="fa-solid fa-file-arrow-down"></i> <span class="btn-text">ดาวน์โหลด PDF</span>
+                        </button>
+                        <button class="btn-secondary" id="print-btn" disabled title="สั่งพิมพ์ผ่านเบราว์เซอร์">
+                            <i class="fa-solid fa-print"></i> <span class="btn-text">พิมพ์</span>
                         </button>
                     </div>
                 </div>
@@ -298,15 +344,22 @@
                     </div>
                 </div>
 
-                <!-- Empty State Banner -->
+                <!-- Empty State Banner with Onboarding Steps -->
                 <div class="empty-state" id="empty-state">
                     <div class="empty-icon">
                         <i class="fa-solid fa-file-pdf"></i>
                     </div>
-                    <h2>ยังไม่ได้เลือกไฟล์ PDF</h2>
-                    <p>ลากไฟล์ PDF มาวางที่ช่องด้านซ้าย (เลือกได้ครั้งละหลายไฟล์) เพื่อเริ่มจัดวางหน้ากระดาษรวมกันในแผ่นพิมพ์เดียว</p>
-                    <button class="btn-secondary" onclick="document.getElementById('upload-pdf').click()">
-                        <i class="fa-solid fa-folder-open"></i> เลือกไฟล์ PDF (หลายไฟล์)
+                    <h2>แปลง PDF หลายไฟล์เป็นตารางแผ่นพิมพ์ประหยัดกระดาษ</h2>
+                    <p>เลือกไฟล์ PDF เพื่อจัดวางหลายสไลด์ลงในกระดาษแผ่นเดียว เหมาะสำหรับการอ่านและพิมพ์ชีทเรียน</p>
+                    
+                    <div class="onboarding-steps">
+                        <div class="step-pill"><span class="step-num">1</span> 📁 เลือก PDF</div>
+                        <div class="step-pill"><span class="step-num">2</span> ⚡ เลือกโหมดจัดตาราง</div>
+                        <div class="step-pill"><span class="step-num">3</span> 🖨️ พิมพ์ / ดาวน์โหลด</div>
+                    </div>
+
+                    <button class="btn-primary-large" onclick="document.getElementById('upload-pdf').click()">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> เลือกไฟล์ PDF จากเครื่อง
                     </button>
                 </div>
 
@@ -316,6 +369,26 @@
                     <div id="pdf-display" class="pdf-display"></div>
                 </div>
             </main>
+        </div>
+
+        <!-- Mobile Floating Bottom Action Bar -->
+        <div class="mobile-action-bar" id="mobile-action-bar">
+            <button class="mobile-bar-btn" id="mobile-btn-settings">
+                <i class="fa-solid fa-sliders"></i>
+                <span>ตั้งค่าตาราง</span>
+            </button>
+            <button class="mobile-bar-btn" id="mobile-btn-upload">
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+                <span>เลือก PDF</span>
+            </button>
+            <button class="mobile-bar-btn primary" id="mobile-btn-download" disabled>
+                <i class="fa-solid fa-file-arrow-down"></i>
+                <span>ดาวน์โหลด</span>
+            </button>
+            <button class="mobile-bar-btn" id="mobile-btn-print" disabled>
+                <i class="fa-solid fa-print"></i>
+                <span>พิมพ์</span>
+            </button>
         </div>
     </div>
 
@@ -349,11 +422,12 @@
         </div>
     </div>
 
-    <!-- PDF.js Engine -->
+    <!-- PDF.js Engine & jsPDF Direct PDF Generator -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script>
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <!-- App Logic -->
     <script src="js/main.js"></script>
 </body>

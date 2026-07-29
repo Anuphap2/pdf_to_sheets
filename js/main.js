@@ -54,9 +54,21 @@
         legibilityCard: document.getElementById('legibility-card'),
         legibilityBadge: document.getElementById('legibility-badge'),
         legibilityBadgeText: document.getElementById('legibility-badge-text'),
+        legibilityGaugeFill: document.getElementById('legibility-gauge-fill'),
         dimenSizeText: document.getElementById('dimen-size-text'),
         dimenPpiText: document.getElementById('dimen-ppi-text'),
         legibilityAdvice: document.getElementById('legibility-advice'),
+        
+        // Mobile Elements
+        btnToggleSidebar: document.getElementById('btn-toggle-sidebar'),
+        btnCloseSidebar: document.getElementById('btn-close-sidebar'),
+        sidebarBackdrop: document.getElementById('sidebar-backdrop'),
+        sidebar: document.getElementById('sidebar'),
+        mobileBtnSettings: document.getElementById('mobile-btn-settings'),
+        mobileBtnUpload: document.getElementById('mobile-btn-upload'),
+        mobileBtnDownload: document.getElementById('mobile-btn-download'),
+        mobileBtnPrint: document.getElementById('mobile-btn-print'),
+        btnResetSettings: document.getElementById('btn-reset-settings'),
         
         // Control Inputs
         selectLayoutMode: document.getElementById('select-layout-mode'),
@@ -90,6 +102,7 @@
         btnZoomOut: document.getElementById('btn-zoom-out'),
         btnZoomIn: document.getElementById('btn-zoom-in'),
         zoomLevelText: document.getElementById('zoom-level'),
+        btnDownloadPdf: document.getElementById('btn-download-pdf'),
         printBtn: document.getElementById('print-btn'),
         
         progressContainer: document.getElementById('progress-container'),
@@ -113,6 +126,9 @@
         btnModalCloseAction: document.getElementById('btn-modal-close-action')
     };
 
+    // Storage Key for LocalStorage Persistence
+    const STORAGE_KEY = 'pdf_to_sheets_config_v1';
+
     // Paper size dimensions in millimeters
     const PAPER_MM = {
         a4: { w: 210, h: 297 },
@@ -125,6 +141,7 @@
     // 3. Initialization
     // --------------------------------------------------------------------------
     function init() {
+        loadSettings();
         bindEvents();
         updateThemeIcon();
         syncControlsVisibility();
@@ -134,6 +151,46 @@
     // 4. Event Listeners
     // --------------------------------------------------------------------------
     function bindEvents() {
+        // Mobile Sidebar Drawer Events
+        if (elements.btnToggleSidebar) {
+            elements.btnToggleSidebar.addEventListener('click', toggleSidebarDrawer);
+        }
+        if (elements.btnCloseSidebar) {
+            elements.btnCloseSidebar.addEventListener('click', closeSidebarDrawer);
+        }
+        if (elements.sidebarBackdrop) {
+            elements.sidebarBackdrop.addEventListener('click', closeSidebarDrawer);
+        }
+
+        // Keyboard ESC to close drawer
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeSidebarDrawer();
+                closeRealScaleModal();
+            }
+        });
+
+        // Mobile Floating Action Bar
+        if (elements.mobileBtnSettings) {
+            elements.mobileBtnSettings.addEventListener('click', toggleSidebarDrawer);
+        }
+        if (elements.mobileBtnUpload) {
+            elements.mobileBtnUpload.addEventListener('click', () => {
+                elements.fileInput.click();
+            });
+        }
+        if (elements.mobileBtnDownload) {
+            elements.mobileBtnDownload.addEventListener('click', downloadDirectPDF);
+        }
+        if (elements.mobileBtnPrint) {
+            elements.mobileBtnPrint.addEventListener('click', handlePrint);
+        }
+        if (elements.btnResetSettings) {
+            elements.btnResetSettings.addEventListener('click', resetSettings);
+        }
+        if (elements.btnDownloadPdf) {
+            elements.btnDownloadPdf.addEventListener('click', downloadDirectPDF);
+        }
         // File Upload Drag & Drop
         elements.fileInput.addEventListener('change', handleFileSelect);
         elements.btnAddMoreFiles.addEventListener('click', () => {
@@ -372,7 +429,11 @@
                 updateMasterPagesList();
                 updateStatus(false, `พร้อมพิมพ์ (${state.masterPages.length} หน้าจาก ${state.files.length} ไฟล์)`);
                 hideProgress();
-                elements.printBtn.disabled = state.masterPages.length === 0;
+                const isDisabled = state.masterPages.length === 0;
+                elements.printBtn.disabled = isDisabled;
+                if (elements.btnDownloadPdf) elements.btnDownloadPdf.disabled = isDisabled;
+                if (elements.mobileBtnDownload) elements.mobileBtnDownload.disabled = isDisabled;
+                if (elements.mobileBtnPrint) elements.mobileBtnPrint.disabled = isDisabled;
                 renderFileList();
                 renderView();
                 return;
@@ -632,12 +693,43 @@
         elements.legibilityAdvice.textContent = info.adviceText;
 
         elements.legibilityBadge.className = `legibility-badge badge-${info.rating}`;
+
+        // Calculate Legibility Gauge Percentage (Scale widthCm 3cm = 15%, 10cm+ = 100%)
+        const widthVal = parseFloat(info.widthCm);
+        const gaugePercent = Math.max(15, Math.min(100, Math.round(((widthVal - 3) / 7.5) * 100)));
+        if (elements.legibilityGaugeFill) {
+            elements.legibilityGaugeFill.style.width = `${gaugePercent}%`;
+        }
+    }
+
+    // --------------------------------------------------------------------------
+    // Drawer & Sidebar Controls for Mobile/Tablet Viewports
+    // --------------------------------------------------------------------------
+    function openSidebarDrawer() {
+        if (elements.sidebar) elements.sidebar.classList.add('open');
+        if (elements.sidebarBackdrop) elements.sidebarBackdrop.classList.add('active');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function closeSidebarDrawer() {
+        if (elements.sidebar) elements.sidebar.classList.remove('open');
+        if (elements.sidebarBackdrop) elements.sidebarBackdrop.classList.remove('active');
+        document.body.style.overflow = '';
+    }
+
+    function toggleSidebarDrawer() {
+        if (elements.sidebar && elements.sidebar.classList.contains('open')) {
+            closeSidebarDrawer();
+        } else {
+            openSidebarDrawer();
+        }
     }
 
     // --------------------------------------------------------------------------
     // 8. View Dispatcher & Sheet Renderer
     // --------------------------------------------------------------------------
     function renderView() {
+        saveSettings();
         if (!state.masterPages || state.masterPages.length === 0) return;
 
         if (state.activeView === 'sheets') {
@@ -932,6 +1024,9 @@
         elements.emptyState.classList.remove('hidden');
         elements.pdfDisplay.innerHTML = '';
         elements.printBtn.disabled = true;
+        if (elements.btnDownloadPdf) elements.btnDownloadPdf.disabled = true;
+        if (elements.mobileBtnDownload) elements.mobileBtnDownload.disabled = true;
+        if (elements.mobileBtnPrint) elements.mobileBtnPrint.disabled = true;
         elements.totalSheetsVal.textContent = '0';
         elements.itemsPerSheetInfo.textContent = '0 รูป/แผ่น';
         updateStatus(false, 'พร้อมใช้งาน');
@@ -945,6 +1040,290 @@
         }
 
         window.print();
+    }
+
+    // --------------------------------------------------------------------------
+    // 11. LocalStorage Settings Persistence
+    // --------------------------------------------------------------------------
+    function saveSettings() {
+        try {
+            const settingsToSave = {
+                config: state.config,
+                hoverZoomEnabled: state.hoverZoomEnabled,
+                highContrastEnabled: state.highContrastEnabled,
+                theme: document.documentElement.getAttribute('data-theme') || 'dark'
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(settingsToSave));
+        } catch (e) {
+            console.warn('Unable to save settings to localStorage:', e);
+        }
+    }
+
+    function loadSettings() {
+        try {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (!saved) return;
+            const parsed = JSON.parse(saved);
+            if (parsed.config) {
+                Object.assign(state.config, parsed.config);
+            }
+            if (typeof parsed.hoverZoomEnabled === 'boolean') {
+                state.hoverZoomEnabled = parsed.hoverZoomEnabled;
+            }
+            if (typeof parsed.highContrastEnabled === 'boolean') {
+                state.highContrastEnabled = parsed.highContrastEnabled;
+            }
+            if (parsed.theme) {
+                document.documentElement.setAttribute('data-theme', parsed.theme);
+            }
+
+            // Restore Form Controls UI State
+            if (elements.selectLayoutMode) elements.selectLayoutMode.value = state.config.layoutMode;
+            if (elements.inputColumns) {
+                elements.inputColumns.value = state.config.columns;
+                elements.valColumns.textContent = state.config.columns;
+            }
+            if (elements.inputRows) {
+                elements.inputRows.value = state.config.rows;
+                elements.valRows.textContent = `${state.config.rows} แถว`;
+            }
+            if (elements.selectItemsPerSheet) elements.selectItemsPerSheet.value = state.config.itemsPerSheet;
+            if (elements.inputGap) {
+                elements.inputGap.value = state.config.gap;
+                elements.valGap.textContent = `${state.config.gap} px`;
+            }
+            if (elements.inputMargin) {
+                elements.inputMargin.value = state.config.margin;
+                elements.valMargin.textContent = `${state.config.margin} mm`;
+            }
+            if (elements.selectPaperSize) elements.selectPaperSize.value = state.config.paperSize;
+            if (elements.selectOrientation) elements.selectOrientation.value = state.config.orientation;
+            if (elements.selectBorderStyle) elements.selectBorderStyle.value = state.config.borderStyle;
+            if (elements.chkHighContrast) elements.chkHighContrast.checked = state.highContrastEnabled;
+            if (elements.chkHoverZoom) elements.chkHoverZoom.checked = state.hoverZoomEnabled;
+            if (elements.chkCenterVertical) elements.chkCenterVertical.checked = state.config.centerVertical;
+            if (elements.chkShowPageNum) elements.chkShowPageNum.checked = state.config.showPageNum;
+            updateActivePresetBtn();
+        } catch (e) {
+            console.warn('Unable to load settings from localStorage:', e);
+        }
+    }
+
+    function resetSettings() {
+        try {
+            localStorage.removeItem(STORAGE_KEY);
+        } catch (e) {}
+        state.config = {
+            layoutMode: 'auto-fill',
+            columns: 2,
+            rows: 5,
+            itemsPerSheet: 'auto',
+            gap: 4,
+            margin: 6,
+            paperSize: 'a4',
+            orientation: 'portrait',
+            borderStyle: 'thin',
+            centerVertical: true,
+            showPageNum: true
+        };
+        state.hoverZoomEnabled = true;
+        state.highContrastEnabled = false;
+        document.documentElement.setAttribute('data-theme', 'dark');
+
+        loadSettings();
+        updateThemeIcon();
+        syncControlsVisibility();
+        renderView();
+        alert('รีเซ็ตการตั้งค่าเป็นค่าเริ่มต้นเรียบร้อยแล้ว');
+    }
+
+    // --------------------------------------------------------------------------
+    // 12. Direct Client-Side PDF Download Engine (jsPDF)
+    // --------------------------------------------------------------------------
+    async function downloadDirectPDF() {
+        if (!state.masterPages || state.masterPages.length === 0) {
+            alert('กรุณาเลือกไฟล์ PDF ก่อนดาวน์โหลด');
+            return;
+        }
+
+        const { jsPDF } = window.jspdf || {};
+        if (!jsPDF) {
+            alert('ไม่สามารถโหลดไลบรารีสร้าง PDF ได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต');
+            return;
+        }
+
+        if (state.activeView !== 'sheets') {
+            state.activeView = 'sheets';
+            elements.tabSheetsView.classList.add('active');
+            elements.tabGridView.classList.remove('active');
+            elements.pdfDisplay.classList.remove('grid-view-mode');
+            renderSheetsView();
+        }
+
+        updateStatus(true, 'กำลังสร้างไฟล์ PDF...');
+        showProgress(5, 'เริ่มสร้างไฟล์ PDF...');
+
+        try {
+            const activePages = state.masterPages.filter((p) => p && p.included !== false);
+            const cols = state.config.columns;
+            let rows = state.config.rows;
+            let itemsPerSheet = 0;
+
+            if (state.config.layoutMode === 'fixed-count') {
+                itemsPerSheet = state.config.itemsPerSheet === 'auto' ? cols * 4 : parseInt(state.config.itemsPerSheet, 10);
+                rows = Math.ceil(itemsPerSheet / cols);
+            } else if (state.config.layoutMode === 'auto-fill') {
+                rows = calculateOptimalRows(
+                    state.pdfAspectRatio,
+                    state.config.paperSize,
+                    state.config.orientation,
+                    state.config.margin,
+                    state.config.gap,
+                    cols
+                );
+                itemsPerSheet = cols * rows;
+            } else {
+                itemsPerSheet = cols * rows;
+            }
+
+            const totalSheets = Math.ceil(activePages.length / itemsPerSheet);
+            const paper = PAPER_MM[state.config.paperSize] || PAPER_MM.a4;
+            const orientation = state.config.orientation;
+            const paperW_mm = orientation === 'landscape' ? paper.h : paper.w;
+            const paperH_mm = orientation === 'landscape' ? paper.w : paper.h;
+
+            const pdfDoc = new jsPDF({
+                orientation: orientation,
+                unit: 'mm',
+                format: [paperW_mm, paperH_mm],
+                compress: true
+            });
+
+            // 300 DPI Rendering Scale (1mm = 11.811px)
+            const dpiScale = 11.811;
+            const sheetW_px = Math.round(paperW_mm * dpiScale);
+            const sheetH_px = Math.round(paperH_mm * dpiScale);
+            const margin_px = state.config.margin * dpiScale;
+            const gap_px = state.config.gap * 3.125;
+
+            const printableW_px = sheetW_px - (2 * margin_px);
+            const printableH_px = sheetH_px - (2 * margin_px);
+
+            // Bounded grid cell dimensions (exact match for CSS Grid layout)
+            const cellW_px = (printableW_px - ((cols - 1) * gap_px)) / cols;
+            const cellH_px = (printableH_px - ((rows - 1) * gap_px)) / rows;
+
+            // Calculate overall grid height for vertical centering
+            let sampleTileH = cellW_px / (state.pdfAspectRatio || 1.778);
+            if (sampleTileH > cellH_px) sampleTileH = cellH_px;
+            const actualGridH_px = (rows * sampleTileH) + ((rows - 1) * gap_px);
+            const startY_px = state.config.centerVertical ? margin_px + Math.max(0, (printableH_px - actualGridH_px) / 2) : margin_px;
+
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = sheetW_px;
+            offCanvas.height = sheetH_px;
+            const ctx = offCanvas.getContext('2d');
+
+            for (let s = 0; s < totalSheets; s++) {
+                const progress = Math.round(((s + 1) / totalSheets) * 90);
+                showProgress(progress, `กำลังสร้างแผ่นที่ ${s + 1} จาก ${totalSheets}...`);
+
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, sheetW_px, sheetH_px);
+
+                const sheetPages = activePages.slice(s * itemsPerSheet, (s + 1) * itemsPerSheet);
+
+                for (let i = 0; i < sheetPages.length; i++) {
+                    const pageObj = sheetPages[i];
+                    const c = i % cols;
+                    const r = Math.floor(i / cols);
+
+                    const pageAR = (pageObj.width && pageObj.height) ? (pageObj.width / pageObj.height) : (state.pdfAspectRatio || 1.778);
+
+                    // Fit slide image into cell bounds (contain scaling)
+                    let curTileW = cellW_px;
+                    let curTileH = curTileW / pageAR;
+                    if (curTileH > cellH_px) {
+                        curTileH = cellH_px;
+                        curTileW = curTileH * pageAR;
+                    }
+
+                    const cellX = margin_px + c * (cellW_px + gap_px);
+                    const cellY = startY_px + r * (cellH_px + gap_px);
+
+                    // Center image inside grid cell
+                    const x = cellX + (cellW_px - curTileW) / 2;
+                    const y = cellY + (cellH_px - curTileH) / 2;
+
+                    ctx.drawImage(pageObj.canvas, x, y, curTileW, curTileH);
+
+                    // High Contrast Effect
+                    if (state.highContrastEnabled) {
+                        ctx.save();
+                        ctx.globalCompositeOperation = 'color-burn';
+                        ctx.fillStyle = 'rgba(0,0,0,0.1)';
+                        ctx.fillRect(x, y, curTileW, curTileH);
+                        ctx.restore();
+                    }
+
+                    // Border Style
+                    if (state.config.borderStyle === 'thin') {
+                        ctx.strokeStyle = '#D1D5DB';
+                        ctx.lineWidth = Math.max(1.5, Math.round(dpiScale * 0.3));
+                        ctx.strokeRect(x, y, curTileW, curTileH);
+                    } else if (state.config.borderStyle === 'cropmarks') {
+                        ctx.strokeStyle = '#000000';
+                        ctx.lineWidth = 2;
+                        const markLen = 15;
+                        ctx.beginPath(); ctx.moveTo(x - markLen, y); ctx.lineTo(x, y); ctx.stroke();
+                        ctx.beginPath(); ctx.moveTo(x, y - markLen); ctx.lineTo(x, y); ctx.stroke();
+                        ctx.beginPath(); ctx.moveTo(x + curTileW, y + curTileH); ctx.lineTo(x + curTileW + markLen, y + curTileH); ctx.stroke();
+                        ctx.beginPath(); ctx.moveTo(x + curTileW, y + curTileH); ctx.lineTo(x + curTileW, y + curTileH + markLen); ctx.stroke();
+                    }
+
+                    // Page Number Tag
+                    if (state.config.showPageNum) {
+                        const tagText = `หน้า ${pageObj.globalPageNum || pageObj.pageNum}`;
+                        const fontSize = Math.round(dpiScale * 2.8);
+                        ctx.font = `600 ${fontSize}px sans-serif`;
+                        const textWidth = ctx.measureText(tagText).width;
+                        const tagPadding = 6;
+                        const tagW = textWidth + (tagPadding * 2);
+                        const tagH = fontSize + (tagPadding * 1.5);
+                        const tagX = x + curTileW - tagW - 8;
+                        const tagY = y + curTileH - tagH - 8;
+
+                        ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+                        ctx.beginPath();
+                        ctx.roundRect(tagX, tagY, tagW, tagH, 6);
+                        ctx.fill();
+
+                        ctx.fillStyle = '#FFFFFF';
+                        ctx.fillText(tagText, tagX + tagPadding, tagY + fontSize);
+                    }
+                }
+
+                const imgData = offCanvas.toDataURL('image/jpeg', 0.95);
+                if (s > 0) pdfDoc.addPage([paperW_mm, paperH_mm], orientation);
+                pdfDoc.addImage(imgData, 'JPEG', 0, 0, paperW_mm, paperH_mm);
+
+                await new Promise((r) => setTimeout(r, 10));
+            }
+
+            showProgress(98, 'กำลังดาวน์โหลดไฟล์ PDF...');
+            const dateStr = new Date().toISOString().slice(0, 10);
+            pdfDoc.save(`PDF-Sheets-Studio-${dateStr}.pdf`);
+
+            showProgress(100, 'ดาวน์โหลดสำเร็จ!');
+            setTimeout(hideProgress, 1200);
+            updateStatus(false, `ดาวน์โหลด PDF สำเร็จ (${totalSheets} แผ่น)`);
+
+        } catch (err) {
+            console.error('Direct PDF Download Error:', err);
+            hideProgress();
+            updateStatus(false, 'เกิดข้อผิดพลาดในการสร้าง PDF');
+            alert('เกิดข้อผิดพลาดในการดาวน์โหลด PDF: ' + err.message);
+        }
     }
 
     // Run on DOM ready
