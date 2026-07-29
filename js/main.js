@@ -515,12 +515,16 @@
     }
 
     function renderSinglePageCanvas(page, pageNum, fileName) {
-        const viewport = page.getViewport({ scale: 1.5 });
+        // Render at 3.0 scale for Ultra-HD 300 DPI crisp text clarity
+        const viewport = page.getViewport({ scale: 3.0 });
         const canvas = document.createElement('canvas');
         const context = canvas.getContext('2d');
 
         canvas.width = viewport.width;
         canvas.height = viewport.height;
+
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = 'high';
 
         const renderContext = {
             canvasContext: context,
@@ -1223,6 +1227,8 @@
             offCanvas.width = sheetW_px;
             offCanvas.height = sheetH_px;
             const ctx = offCanvas.getContext('2d');
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
 
             for (let s = 0; s < totalSheets; s++) {
                 const progress = Math.round(((s + 1) / totalSheets) * 90);
@@ -1303,9 +1309,9 @@
                     }
                 }
 
-                const imgData = offCanvas.toDataURL('image/jpeg', 0.95);
+                const imgData = offCanvas.toDataURL('image/jpeg', 0.98);
                 if (s > 0) pdfDoc.addPage([paperW_mm, paperH_mm], orientation);
-                pdfDoc.addImage(imgData, 'JPEG', 0, 0, paperW_mm, paperH_mm);
+                pdfDoc.addImage(imgData, 'JPEG', 0, 0, paperW_mm, paperH_mm, undefined, 'SLOW');
 
                 await new Promise((r) => setTimeout(r, 10));
             }
