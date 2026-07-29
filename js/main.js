@@ -453,7 +453,10 @@
 
             const fileReader = new FileReader();
             fileReader.onload = function () {
+                const arrayBufferCopy = this.result.slice(0);
                 const typedArray = new Uint8Array(this.result);
+                fileObj.arrayBuffer = arrayBufferCopy;
+
                 pdfjsLib.getDocument(typedArray).promise.then((pdf) => {
                     fileObj.totalPages = pdf.numPages;
                     showProgress(
@@ -496,7 +499,7 @@
                     currentPageIndex++;
 
                     const p = pdf.getPage(pageNum).then((page) => {
-                        return renderSinglePageCanvas(page, pageNum, fileObj.name);
+                        return renderSinglePageCanvas(page, pageNum, fileObj);
                     }).then((pageCanvasObj) => {
                         fileObj.pages[pageNum - 1] = pageCanvasObj;
                         completed++;
@@ -514,7 +517,7 @@
         });
     }
 
-    function renderSinglePageCanvas(page, pageNum, fileName) {
+    function renderSinglePageCanvas(page, pageNum, fileObj) {
         // Render at 3.0 scale for Ultra-HD 300 DPI crisp text clarity
         const viewport = page.getViewport({ scale: 3.0 });
         const canvas = document.createElement('canvas');
@@ -533,7 +536,9 @@
 
         return page.render(renderContext).promise.then(() => {
             return {
-                fileName: fileName,
+                fileId: fileObj.id,
+                fileObj: fileObj,
+                fileName: fileObj.name,
                 pageNum: pageNum,
                 canvas: canvas,
                 width: viewport.width,
@@ -1142,7 +1147,7 @@
     }
 
     // --------------------------------------------------------------------------
-    // 12. Direct Client-Side PDF Download Engine (jsPDF)
+    // 12. Pure Native Vector PDF Download Engine (pdf-lib)
     // --------------------------------------------------------------------------
     async function downloadDirectPDF() {
         if (!state.masterPages || state.masterPages.length === 0) {
@@ -1150,9 +1155,9 @@
             return;
         }
 
-        const { jsPDF } = window.jspdf || {};
-        if (!jsPDF) {
-            alert('ไม่สามารถโหลดไลบรารีสร้าง PDF ได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต');
+        const PDFLib = window.PDFLib;
+        if (!PDFLib) {
+            alert('ไม่สามารถโหลดไลบรารี pdf-lib ได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต');
             return;
         }
 
@@ -1164,10 +1169,12 @@
             renderSheetsView();
         }
 
-        updateStatus(true, 'กำลังสร้างไฟล์ PDF...');
-        showProgress(5, 'เริ่มสร้างไฟล์ PDF...');
+        updateStatus(true, 'กำลังสร้างไฟล์ PDF เวกเตอร์แท้...');
+        showProgress(5, 'เริ่มการประมวลผล PDF Vector...');
 
         try {
+            const { PDFDocument, rgb, StandardFonts } = PDFLib;
+
             const activePages = state.masterPages.filter((p) => p && p.included !== false);
             const cols = state.config.columns;
             let rows = state.config.rows;
@@ -1193,50 +1200,50 @@
             const totalSheets = Math.ceil(activePages.length / itemsPerSheet);
             const paper = PAPER_MM[state.config.paperSize] || PAPER_MM.a4;
             const orientation = state.config.orientation;
-            const paperW_mm = orientation === 'landscape' ? paper.h : paper.w;
-            const paperH_mm = orientation === 'landscape' ? paper.w : paper.h;
 
-            const pdfDoc = new jsPDF({
-                orientation: orientation,
-                unit: 'mm',
-                format: [paperW_mm, paperH_mm],
-                compress: true
-            });
+            // Dimensions in PDF Points (1mm = 2.834645669 pt)
+            const mmToPt = 2.834645669;
+            const paperW_pt = (orientation === 'landscape' ? paper.h : paper.w) * mmToPt;
+            const paperH_pt = (orientation === 'landscape' ? paper.w : paper.h) * mmToPt;
+            const margin_pt = state.config.margin * mmToPt;
+            const gap_pt = state.config.gap * 0.75 * mmToPt;
 
-            // 300 DPI Rendering Scale (1mm = 11.811px)
-            const dpiScale = 11.811;
-            const sheetW_px = Math.round(paperW_mm * dpiScale);
-            const sheetH_px = Math.round(paperH_mm * dpiScale);
-            const margin_px = state.config.margin * dpiScale;
-            const gap_px = state.config.gap * 3.125;
+            const printableW_pt = paperW_pt - (2 * margin_pt);
+            const printableH_pt = paperH_pt - (2 * margin_pt);
 
-            const printableW_px = sheetW_px - (2 * margin_px);
-            const printableH_px = sheetH_px - (2 * margin_px);
+            const cellW_pt = (printableW_pt - ((cols - 1) * gap_pt)) / cols;
+            const cellH_pt = (printableH_pt - ((rows - 1) * gap_pt)) / rows;
 
-            // Bounded grid cell dimensions (exact match for CSS Grid layout)
-            const cellW_px = (printableW_px - ((cols - 1) * gap_px)) / cols;
-            const cellH_px = (printableH_px - ((rows - 1) * gap_px)) / rows;
+            let sampleTileH = cellW_pt / (state.pdfAspectRatio || 1.778);
+            if (sampleTileH > cellH_pt) sampleTileH = cellH_pt;
+            const actualGridH_pt = (rows * sampleTileH) + ((rows - 1) * gap_pt);
+            const startY_pt = state.config.centerVertical ? margin_pt + Math.max(0, (printableH_pt - actualGridH_pt) / 2) : margin_pt;
 
-            // Calculate overall grid height for vertical centering
-            let sampleTileH = cellW_px / (state.pdfAspectRatio || 1.778);
-            if (sampleTileH > cellH_px) sampleTileH = cellH_px;
-            const actualGridH_px = (rows * sampleTileH) + ((rows - 1) * gap_px);
-            const startY_px = state.config.centerVertical ? margin_px + Math.max(0, (printableH_px - actualGridH_px) / 2) : margin_px;
+            // 1. Create target vector PDF document
+            const targetPdfDoc = await PDFDocument.create();
+            const font = await targetPdfDoc.embedFont(StandardFonts.HelveticaBold);
 
-            const offCanvas = document.createElement('canvas');
-            offCanvas.width = sheetW_px;
-            offCanvas.height = sheetH_px;
-            const ctx = offCanvas.getContext('2d');
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
+            // 2. Parse and cache source PDF documents
+            showProgress(15, 'กำลังโหลดหน้าเวกเตอร์จาก PDF ต้นฉบับ...');
+            const loadedSrcDocs = new Map(); // fileId -> { doc, embeddedPages }
 
+            for (const fileObj of state.files) {
+                if (fileObj.arrayBuffer) {
+                    try {
+                        const srcDoc = await PDFDocument.load(fileObj.arrayBuffer.slice(0));
+                        loadedSrcDocs.set(fileObj.id, { doc: srcDoc, embeddedPages: new Map() });
+                    } catch (e) {
+                        console.error('Failed to parse PDF document:', fileObj.name, e);
+                    }
+                }
+            }
+
+            // 3. Assemble sheets by embedding native vector pages
             for (let s = 0; s < totalSheets; s++) {
-                const progress = Math.round(((s + 1) / totalSheets) * 90);
-                showProgress(progress, `กำลังสร้างแผ่นที่ ${s + 1} จาก ${totalSheets}...`);
+                const progress = 20 + Math.round(((s + 1) / totalSheets) * 75);
+                showProgress(progress, `กำลังจัดวางเวกเตอร์แผ่นที่ ${s + 1} จาก ${totalSheets}...`);
 
-                ctx.fillStyle = '#FFFFFF';
-                ctx.fillRect(0, 0, sheetW_px, sheetH_px);
-
+                const sheetPage = targetPdfDoc.addPage([paperW_pt, paperH_pt]);
                 const sheetPages = activePages.slice(s * itemsPerSheet, (s + 1) * itemsPerSheet);
 
                 for (let i = 0; i < sheetPages.length; i++) {
@@ -1244,91 +1251,104 @@
                     const c = i % cols;
                     const r = Math.floor(i / cols);
 
-                    const pageAR = (pageObj.width && pageObj.height) ? (pageObj.width / pageObj.height) : (state.pdfAspectRatio || 1.778);
+                    const fileData = loadedSrcDocs.get(pageObj.fileId || (pageObj.fileObj && pageObj.fileObj.id));
+                    if (!fileData) continue;
 
-                    // Fit slide image into cell bounds (contain scaling)
-                    let curTileW = cellW_px;
-                    let curTileH = curTileW / pageAR;
-                    if (curTileH > cellH_px) {
-                        curTileH = cellH_px;
-                        curTileW = curTileH * pageAR;
+                    const pageIndex = (pageObj.pageNum - 1);
+                    if (!fileData.embeddedPages.has(pageIndex)) {
+                        const [emp] = await targetPdfDoc.embedPdf(fileData.doc, [pageIndex]);
+                        fileData.embeddedPages.set(pageIndex, emp);
+                    }
+                    const embeddedPage = fileData.embeddedPages.get(pageIndex);
+                    if (!embeddedPage) continue;
+
+                    // Calculate vector tile size (contain scaling)
+                    const srcW = embeddedPage.width;
+                    const srcH = embeddedPage.height;
+                    const pageAR = (srcW && srcH) ? (srcW / srcH) : (state.pdfAspectRatio || 1.778);
+
+                    let curTileW_pt = cellW_pt;
+                    let curTileH_pt = curTileW_pt / pageAR;
+                    if (curTileH_pt > cellH_pt) {
+                        curTileH_pt = cellH_pt;
+                        curTileW_pt = curTileH_pt * pageAR;
                     }
 
-                    const cellX = margin_px + c * (cellW_px + gap_px);
-                    const cellY = startY_px + r * (cellH_px + gap_px);
+                    const cellLeft_pt = margin_pt + c * (cellW_pt + gap_pt);
+                    // In PDF coordinate space, (0,0) is bottom-left
+                    const cellTop_pt = paperH_pt - startY_pt - (r + 1) * cellH_pt - r * gap_pt;
 
-                    // Center image inside grid cell
-                    const x = cellX + (cellW_px - curTileW) / 2;
-                    const y = cellY + (cellH_px - curTileH) / 2;
+                    const tileX_pt = cellLeft_pt + (cellW_pt - curTileW_pt) / 2;
+                    const tileY_pt = cellTop_pt + (cellH_pt - curTileH_pt) / 2;
 
-                    ctx.drawImage(pageObj.canvas, x, y, curTileW, curTileH);
+                    // Draw native vector PDF page!
+                    sheetPage.drawPage(embeddedPage, {
+                        x: tileX_pt,
+                        y: tileY_pt,
+                        width: curTileW_pt,
+                        height: curTileH_pt
+                    });
 
-                    // High Contrast Effect
-                    if (state.highContrastEnabled) {
-                        ctx.save();
-                        ctx.globalCompositeOperation = 'color-burn';
-                        ctx.fillStyle = 'rgba(0,0,0,0.1)';
-                        ctx.fillRect(x, y, curTileW, curTileH);
-                        ctx.restore();
-                    }
-
-                    // Border Style
+                    // Border Style (Vector Rectangle)
                     if (state.config.borderStyle === 'thin') {
-                        ctx.strokeStyle = '#D1D5DB';
-                        ctx.lineWidth = Math.max(1.5, Math.round(dpiScale * 0.3));
-                        ctx.strokeRect(x, y, curTileW, curTileH);
-                    } else if (state.config.borderStyle === 'cropmarks') {
-                        ctx.strokeStyle = '#000000';
-                        ctx.lineWidth = 2;
-                        const markLen = 15;
-                        ctx.beginPath(); ctx.moveTo(x - markLen, y); ctx.lineTo(x, y); ctx.stroke();
-                        ctx.beginPath(); ctx.moveTo(x, y - markLen); ctx.lineTo(x, y); ctx.stroke();
-                        ctx.beginPath(); ctx.moveTo(x + curTileW, y + curTileH); ctx.lineTo(x + curTileW + markLen, y + curTileH); ctx.stroke();
-                        ctx.beginPath(); ctx.moveTo(x + curTileW, y + curTileH); ctx.lineTo(x + curTileW, y + curTileH + markLen); ctx.stroke();
+                        sheetPage.drawRectangle({
+                            x: tileX_pt,
+                            y: tileY_pt,
+                            width: curTileW_pt,
+                            height: curTileH_pt,
+                            borderColor: rgb(0.82, 0.84, 0.86),
+                            borderWidth: 0.75
+                        });
                     }
 
-                    // Page Number Tag
+                    // Vector Page Number Tag
                     if (state.config.showPageNum) {
-                        const tagText = `หน้า ${pageObj.globalPageNum || pageObj.pageNum}`;
-                        const fontSize = Math.round(dpiScale * 2.8);
-                        ctx.font = `600 ${fontSize}px sans-serif`;
-                        const textWidth = ctx.measureText(tagText).width;
-                        const tagPadding = 6;
-                        const tagW = textWidth + (tagPadding * 2);
-                        const tagH = fontSize + (tagPadding * 1.5);
-                        const tagX = x + curTileW - tagW - 8;
-                        const tagY = y + curTileH - tagH - 8;
+                        const tagText = `Page ${pageObj.globalPageNum || pageObj.pageNum}`;
+                        const fontSize = 8;
+                        const textWidth = font.widthOfTextAtSize(tagText, fontSize);
+                        const tagW = textWidth + 10;
+                        const tagH = fontSize + 6;
+                        const tagX = tileX_pt + curTileW_pt - tagW - 4;
+                        const tagY = tileY_pt + 4;
 
-                        ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
-                        ctx.beginPath();
-                        ctx.roundRect(tagX, tagY, tagW, tagH, 6);
-                        ctx.fill();
+                        sheetPage.drawRectangle({
+                            x: tagX,
+                            y: tagY,
+                            width: tagW,
+                            height: tagH,
+                            color: rgb(0.06, 0.09, 0.16),
+                            opacity: 0.75
+                        });
 
-                        ctx.fillStyle = '#FFFFFF';
-                        ctx.fillText(tagText, tagX + tagPadding, tagY + fontSize);
+                        sheetPage.drawText(tagText, {
+                            x: tagX + 5,
+                            y: tagY + 3,
+                            size: fontSize,
+                            font: font,
+                            color: rgb(1, 1, 1)
+                        });
                     }
                 }
-
-                const imgData = offCanvas.toDataURL('image/jpeg', 0.98);
-                if (s > 0) pdfDoc.addPage([paperW_mm, paperH_mm], orientation);
-                pdfDoc.addImage(imgData, 'JPEG', 0, 0, paperW_mm, paperH_mm, undefined, 'SLOW');
-
-                await new Promise((r) => setTimeout(r, 10));
             }
 
-            showProgress(98, 'กำลังดาวน์โหลดไฟล์ PDF...');
+            showProgress(98, 'กำลังเซฟไฟล์ PDF Vector แท้...');
+            const pdfBytes = await targetPdfDoc.save();
+            const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+            const link = document.createElement('a');
             const dateStr = new Date().toISOString().slice(0, 10);
-            pdfDoc.save(`PDF-Sheets-Studio-${dateStr}.pdf`);
+            link.href = URL.createObjectURL(blob);
+            link.download = `PDF-Sheets-Studio-Vector-${dateStr}.pdf`;
+            link.click();
 
             showProgress(100, 'ดาวน์โหลดสำเร็จ!');
             setTimeout(hideProgress, 1200);
-            updateStatus(false, `ดาวน์โหลด PDF สำเร็จ (${totalSheets} แผ่น)`);
+            updateStatus(false, `ดาวน์โหลด PDF เวกเตอร์แท้สำเร็จ (${totalSheets} แผ่น)`);
 
         } catch (err) {
-            console.error('Direct PDF Download Error:', err);
+            console.error('Pure Vector PDF Generation Error:', err);
             hideProgress();
-            updateStatus(false, 'เกิดข้อผิดพลาดในการสร้าง PDF');
-            alert('เกิดข้อผิดพลาดในการดาวน์โหลด PDF: ' + err.message);
+            updateStatus(false, 'เกิดข้อผิดพลาดในการสร้าง PDF Vector');
+            alert('เกิดข้อผิดพลาดในการดาวน์โหลด PDF เวกเตอร์: ' + err.message);
         }
     }
 
