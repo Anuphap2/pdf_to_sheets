@@ -1,21 +1,361 @@
-<html lang="en">
+<!DOCTYPE html>
+<html lang="th" data-theme="dark">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PDF Viewer and Printer</title>
+    <title>PDF to Sheets Studio - แปลง PDF หลายไฟล์เป็นตารางแผ่นพิมพ์ประหยัดกระดาษสูงสุด</title>
+    <meta name="description" content="แปลงและรวมไฟล์ PDF หลายไฟล์ลงตารางแผ่นพิมพ์เดียวกัน A4/Letter ได้อย่างรวดเร็ว ปรับเปลี่ยนคอลัมน์ ระยะห่าง และพิมพ์ได้ทันที">
+    
+    <!-- Fonts & Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- App Stylesheet -->
     <link rel="stylesheet" href="css/style.css">
 </head>
 
 <body>
-    <input type="file" id="upload-pdf">
-    <button id="print-btn" disabled="">Print</button>
-    <div id="pdf-display"></div>
+    <div class="app-layout">
+        <!-- Top Navigation Header -->
+        <header class="app-header">
+            <div class="header-left">
+                <div class="logo-badge">
+                    <i class="fa-solid fa-file-pdf"></i>
+                </div>
+                <div class="header-title">
+                    <h1>PDF to Sheets <span>Studio</span></h1>
+                    <p class="subtitle">รวมและจัดวาง PDF หลายไฟล์ลงแผ่นพิมพ์ประหยัดกระดาษสูงสุด</p>
+                </div>
+            </div>
+            
+            <div class="header-right">
+                <div class="status-pill" id="status-pill">
+                    <span class="status-dot"></span>
+                    <span class="status-text" id="status-text">พร้อมใช้งาน</span>
+                </div>
+                <button class="theme-toggle-btn" id="theme-toggle" title="สลับธีม">
+                    <i class="fa-solid fa-moon"></i>
+                </button>
+            </div>
+        </header>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.10.377/pdf.min.js"></script>
+        <div class="app-body">
+            <!-- Left Sidebar Controls -->
+            <aside class="sidebar" id="sidebar">
+                <!-- Dropzone Section -->
+                <section class="control-card upload-section">
+                    <div class="card-title-row">
+                        <h2 class="card-title"><i class="fa-solid fa-cloud-arrow-up"></i> เลือกไฟล์ PDF</h2>
+                        <button class="btn-sm-primary hidden" id="btn-add-more-files" title="เพิ่มไฟล์ PDF เพิ่มเติม">
+                            <i class="fa-solid fa-plus"></i> เพิ่มไฟล์
+                        </button>
+                    </div>
+
+                    <div class="dropzone" id="dropzone">
+                        <input type="file" id="upload-pdf" accept="application/pdf" multiple>
+                        <div class="dropzone-content">
+                            <div class="upload-icon">
+                                <i class="fa-solid fa-file-circle-plus"></i>
+                            </div>
+                            <p class="upload-heading">ลากไฟล์ PDF มาวางที่นี่ (ได้หลายไฟล์)</p>
+                            <p class="upload-sub">หรือคลิกเพื่อเลือกไฟล์ PDF จากเครื่อง</p>
+                            <span class="upload-tag">✨ รองรับอัปโหลดพร้อมกันหลายไฟล์</span>
+                        </div>
+                    </div>
+
+                    <!-- Multi-File List -->
+                    <div class="file-list-container hidden" id="file-list-container">
+                        <div class="file-list-header">
+                            <span>รายการไฟล์ที่อัปโหลด (<strong id="file-count-badge">0</strong>)</span>
+                            <button class="btn-link danger" id="btn-clear-all-files">ลบทั้งหมด</button>
+                        </div>
+                        <div class="file-list" id="file-list">
+                            <!-- Dynamic file items injected here -->
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Legibility & Physical Size Estimator Card -->
+                <section class="control-card legibility-card" id="legibility-card">
+                    <h2 class="card-title"><i class="fa-solid fa-eye"></i> ประเมินความอ่านง่าย (Legibility)</h2>
+                    <div class="legibility-body">
+                        <div class="legibility-badge-wrap">
+                            <span class="legibility-badge badge-good" id="legibility-badge">
+                                <i class="fa-solid fa-circle-check"></i> <span id="legibility-badge-text">อ่านได้ชัดเจนสบายตา</span>
+                            </span>
+                        </div>
+                        <div class="dimen-info">
+                            <div class="dimen-row">
+                                <span>ขนาดรูปบน A4 จริง:</span>
+                                <strong id="dimen-size-text">9.4 × 4.2 ซม.</strong>
+                            </div>
+                            <div class="dimen-row">
+                                <span>ระดับความคมชัด:</span>
+                                <strong id="dimen-ppi-text">300+ DPI (คมชัดสูง)</strong>
+                            </div>
+                        </div>
+                        <p class="legibility-advice" id="legibility-advice">
+                            💡 ขนาดสไลด์กำลังดี ข้อความตัวหนังสือขนาดมาตรฐานสามารถอ่านได้ง่ายเมื่อปริ้นออกกระดาษ
+                        </p>
+                    </div>
+                </section>
+
+                <!-- Grid Layout Controls -->
+                <section class="control-card">
+                    <h2 class="card-title"><i class="fa-solid fa-table-cells"></i> จัดตารางพิมพ์ (Grid Layout)</h2>
+                    
+                    <!-- Student Slide Presets -->
+                    <div class="control-group">
+                        <label class="control-label">โหมดจัดพิมพ์ประหยัดกระดาษ (Slide Presets)</label>
+                        <div class="preset-grid">
+                            <button class="btn-preset active" data-preset="auto-max">⚡ คุ้มสุดเต็มแผ่น</button>
+                            <button class="btn-preset" data-preset="2x4">2 × 4 (8 ภาพ - อ่านง่ายมาก)</button>
+                            <button class="btn-preset" data-preset="2x5">2 × 5 (10 ภาพ - มาตรฐาน)</button>
+                            <button class="btn-preset" data-preset="3x5">3 × 5 (15 ภาพ - ประหยัด)</button>
+                            <button class="btn-preset" data-preset="3x6">3 × 6 (18 ภาพ - ตัวเล็ก)</button>
+                            <button class="btn-preset" data-preset="3-col">3 คอลัมน์</button>
+                        </div>
+                    </div>
+
+                    <!-- Layout Mode Selector -->
+                    <div class="control-group">
+                        <label for="select-layout-mode">โหมดการคำนวณแผ่นพิมพ์</label>
+                        <select id="select-layout-mode" class="styled-select">
+                            <option value="auto-fill" selected>🎯 คุ้มสุดอัตโนมัติ (คำนวณตามสัดส่วนภาพ)</option>
+                            <option value="fixed-grid">📐 กำหนด แถว × คอลัมน์ เอง</option>
+                            <option value="fixed-count">🔢 กำหนดจำนวนรูปต่อแผ่นเอง</option>
+                        </select>
+                    </div>
+
+                    <!-- Columns Slider -->
+                    <div class="control-group">
+                        <div class="control-header">
+                            <label for="input-columns">จำนวนคอลัมน์ (Columns)</label>
+                            <span class="val-badge" id="val-columns">2</span>
+                        </div>
+                        <input type="range" id="input-columns" min="1" max="6" value="2" step="1">
+                    </div>
+
+                    <!-- Rows Slider -->
+                    <div class="control-group" id="group-rows">
+                        <div class="control-header">
+                            <label for="input-rows">จำนวนแถวต่อแผ่น (Rows)</label>
+                            <span class="val-badge" id="val-rows">5 (อัตโนมัติ)</span>
+                        </div>
+                        <input type="range" id="input-rows" min="1" max="10" value="5" step="1">
+                    </div>
+
+                    <!-- Items per Sheet Dropdown -->
+                    <div class="control-group hidden" id="group-items-per-sheet">
+                        <div class="control-header">
+                            <label for="select-items-per-sheet">จำนวนรูปต่อ 1 หน้ากระดาษ</label>
+                        </div>
+                        <select id="select-items-per-sheet" class="styled-select">
+                            <option value="auto">คำนวณอัตโนมัติ</option>
+                            <option value="4">4 รูป ต่อ 1 แผ่น</option>
+                            <option value="6">6 รูป ต่อ 1 แผ่น</option>
+                            <option value="8">8 รูป ต่อ 1 แผ่น</option>
+                            <option value="9">9 รูป ต่อ 1 แผ่น</option>
+                            <option value="10">10 รูป ต่อ 1 แผ่น</option>
+                            <option value="12">12 รูป ต่อ 1 แผ่น</option>
+                            <option value="15">15 รูป ต่อ 1 แผ่น</option>
+                            <option value="18">18 รูป ต่อ 1 แผ่น</option>
+                            <option value="20">20 รูป ต่อ 1 แผ่น</option>
+                        </select>
+                    </div>
+
+                    <!-- Gap / Spacing -->
+                    <div class="control-group">
+                        <div class="control-header">
+                            <label for="input-gap">ระยะห่างช่อง (Gap)</label>
+                            <span class="val-badge" id="val-gap">4 px</span>
+                        </div>
+                        <input type="range" id="input-gap" min="0" max="30" value="4" step="1">
+                    </div>
+
+                    <!-- Page Margins -->
+                    <div class="control-group">
+                        <div class="control-header">
+                            <label for="input-margin">ขอบกระดาษ (Margin)</label>
+                            <span class="val-badge" id="val-margin">6 mm</span>
+                        </div>
+                        <input type="range" id="input-margin" min="0" max="30" value="6" step="1">
+                    </div>
+                </section>
+
+                <!-- Sheet Paper Settings -->
+                <section class="control-card">
+                    <h2 class="card-title"><i class="fa-solid fa-sliders"></i> ตั้งค่ากระดาษและความคมชัด (Print Quality)</h2>
+                    
+                    <div class="control-row">
+                        <div class="control-group half">
+                            <label for="select-paper-size">ขนาดกระดาษ</label>
+                            <select id="select-paper-size" class="styled-select">
+                                <option value="a4" selected>A4</option>
+                                <option value="letter">Letter</option>
+                                <option value="a3">A3</option>
+                                <option value="legal">Legal</option>
+                            </select>
+                        </div>
+
+                        <div class="control-group half">
+                            <label for="select-orientation">แนววาง</label>
+                            <select id="select-orientation" class="styled-select">
+                                <option value="portrait" selected>แนวตั้ง</option>
+                                <option value="landscape">แนวนอน</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="control-group">
+                        <label for="select-border-style">เส้นขอบรูปภาพ</label>
+                        <select id="select-border-style" class="styled-select">
+                            <option value="none">ไม่มีเส้นขอบ</option>
+                            <option value="thin" selected>เส้นบาง (Thin Border)</option>
+                            <option value="shadow">เงาบางๆ (Soft Shadow)</option>
+                            <option value="cropmarks">เครื่องหมายตัด (Crop Marks)</option>
+                        </select>
+                    </div>
+
+                    <div class="control-group checkbox-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="chk-high-contrast">
+                            <span class="custom-checkbox"></span>
+                            <span>เร่งความคมชัดของข้อความ (High Contrast Mode)</span>
+                        </label>
+                    </div>
+
+                    <div class="control-group checkbox-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="chk-hover-zoom" checked>
+                            <span class="custom-checkbox"></span>
+                            <span>เปิดแว่นขยายเมื่อชี้เมาส์ (Hover Magnifier)</span>
+                        </label>
+                    </div>
+
+                    <div class="control-group checkbox-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="chk-center-vertical" checked>
+                            <span class="custom-checkbox"></span>
+                            <span>กระจายช่องว่างให้เต็มหน้ากระดาษ (Fit Vertical)</span>
+                        </label>
+                    </div>
+
+                    <div class="control-group checkbox-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="chk-show-pagenum" checked>
+                            <span class="custom-checkbox"></span>
+                            <span>แสดงเลขหน้าบนรูปภาพ</span>
+                        </label>
+                    </div>
+                </section>
+            </aside>
+
+            <!-- Main Display Workspace -->
+            <main class="workspace">
+                <!-- Action / View Toolbar -->
+                <div class="toolbar">
+                    <div class="toolbar-left">
+                        <div class="view-tabs">
+                            <button class="tab-btn active" id="tab-sheets-view">
+                                <i class="fa-solid fa-file-lines"></i> ดูแผ่นพิมพ์ (Sheets)
+                            </button>
+                            <button class="tab-btn" id="tab-grid-view">
+                                <i class="fa-solid fa-border-all"></i> จัดการรายหน้า (Pages)
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="toolbar-right">
+                        <button class="btn-secondary" id="btn-real-scale" title="ลองส่องขนาดจริง 100% บนหน้าจอ">
+                            <i class="fa-solid fa-up-right-and-down-left-from-center"></i> ส่องขนาดจริง 100%
+                        </button>
+                        <div class="sheets-counter" id="sheets-counter">
+                            <i class="fa-solid fa-layer-group"></i> รวม <strong id="total-sheets-val">0</strong> แผ่น (<span id="items-per-sheet-info">0 รูป/แผ่น</span>)
+                        </div>
+                        <div class="zoom-controls">
+                            <button class="btn-icon" id="btn-zoom-out" title="ย่อ"><i class="fa-solid fa-minus"></i></button>
+                            <span class="zoom-level" id="zoom-level">100%</span>
+                            <button class="btn-icon" id="btn-zoom-in" title="ขยาย"><i class="fa-solid fa-plus"></i></button>
+                        </div>
+                        <button class="btn-primary" id="print-btn" disabled>
+                            <i class="fa-solid fa-print"></i> พิมพ์ / ดาวน์โหลด PDF
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Progress Bar Overlay -->
+                <div class="progress-bar-container hidden" id="progress-container">
+                    <div class="progress-info">
+                        <span id="progress-status-text">กำลังประมวลผล PDF...</span>
+                        <span id="progress-percent-text">0%</span>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill" id="progress-fill" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                <!-- Empty State Banner -->
+                <div class="empty-state" id="empty-state">
+                    <div class="empty-icon">
+                        <i class="fa-solid fa-file-pdf"></i>
+                    </div>
+                    <h2>ยังไม่ได้เลือกไฟล์ PDF</h2>
+                    <p>ลากไฟล์ PDF มาวางที่ช่องด้านซ้าย (เลือกได้ครั้งละหลายไฟล์) เพื่อเริ่มจัดวางหน้ากระดาษรวมกันในแผ่นพิมพ์เดียว</p>
+                    <button class="btn-secondary" onclick="document.getElementById('upload-pdf').click()">
+                        <i class="fa-solid fa-folder-open"></i> เลือกไฟล์ PDF (หลายไฟล์)
+                    </button>
+                </div>
+
+                <!-- Live Sheets Display Canvas Workspace -->
+                <div class="display-container" id="display-container">
+                    <!-- Dynamic sheet pages will be injected here -->
+                    <div id="pdf-display" class="pdf-display"></div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Magnifier Popover Floating Portal -->
+    <div class="magnifier-lens hidden" id="magnifier-lens">
+        <canvas id="magnifier-canvas"></canvas>
+        <span class="magnifier-tag" id="magnifier-tag">หน้า 1 (ขยายดูข้อความ)</span>
+    </div>
+
+    <!-- Real Scale Modal Preview -->
+    <div class="modal-overlay hidden" id="modal-real-scale">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-magnifying-glass-chart"></i> ส่องขนาดสไลด์จริงบนกระดาษพิมพ์</h3>
+                <button class="btn-icon" id="btn-close-modal"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body">
+                <p class="modal-desc">
+                    นี่คือขนาดสไลด์เมื่อจัดพิมพ์จริงบนกระดาษ A4 (สัดส่วน 1:1) ลองมองดูข้อความว่าชัดเจนดีหรือไม่
+                </p>
+                <div class="real-scale-preview-box" id="real-scale-box">
+                    <!-- Cloned slide preview canvas -->
+                </div>
+                <div class="real-scale-meta" id="real-scale-meta">
+                    ขนาดจริงบนกระดาษ: <strong>9.4 ซม. × 4.2 ซม.</strong>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary" id="btn-modal-close-action">ปิดหน้าต่าง</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PDF.js Engine -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    </script>
+    <!-- App Logic -->
     <script src="js/main.js"></script>
-
-
 </body>
 
 </html>
