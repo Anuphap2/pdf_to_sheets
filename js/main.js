@@ -32,6 +32,7 @@
     };
 
     let fileIdCounter = 0;
+    let renderTimer = null;
 
     // --------------------------------------------------------------------------
     // 2. DOM Elements Cache
@@ -221,7 +222,7 @@
         elements.selectLayoutMode.addEventListener('change', (e) => {
             state.config.layoutMode = e.target.value;
             syncControlsVisibility();
-            renderView();
+            queueRenderView();
         });
 
         // Control Inputs
@@ -229,46 +230,46 @@
             state.config.columns = parseInt(e.target.value, 10);
             elements.valColumns.textContent = state.config.columns;
             updateActivePresetBtn();
-            renderView();
+            queueRenderView();
         });
 
         elements.inputRows.addEventListener('input', (e) => {
             state.config.rows = parseInt(e.target.value, 10);
             elements.valRows.textContent = `${state.config.rows} แถว`;
             updateActivePresetBtn();
-            renderView();
+            queueRenderView();
         });
 
         elements.selectItemsPerSheet.addEventListener('change', (e) => {
             state.config.itemsPerSheet = e.target.value;
-            renderView();
+            queueRenderView();
         });
 
         elements.inputGap.addEventListener('input', (e) => {
             state.config.gap = parseInt(e.target.value, 10);
             elements.valGap.textContent = `${state.config.gap} px`;
-            renderView();
+            queueRenderView();
         });
 
         elements.inputMargin.addEventListener('input', (e) => {
             state.config.margin = parseInt(e.target.value, 10);
             elements.valMargin.textContent = `${state.config.margin} mm`;
-            renderView();
+            queueRenderView();
         });
 
         elements.selectPaperSize.addEventListener('change', (e) => {
             state.config.paperSize = e.target.value;
-            renderView();
+            queueRenderView();
         });
 
         elements.selectOrientation.addEventListener('change', (e) => {
             state.config.orientation = e.target.value;
-            renderView();
+            queueRenderView();
         });
 
         elements.selectBorderStyle.addEventListener('change', (e) => {
             state.config.borderStyle = e.target.value;
-            renderView();
+            queueRenderView();
         });
 
         elements.chkHighContrast.addEventListener('change', (e) => {
@@ -282,12 +283,12 @@
 
         elements.chkCenterVertical.addEventListener('change', (e) => {
             state.config.centerVertical = e.target.checked;
-            renderView();
+            queueRenderView();
         });
 
         elements.chkShowPageNum.addEventListener('change', (e) => {
             state.config.showPageNum = e.target.checked;
-            renderView();
+            queueRenderView();
         });
 
         // Presets
@@ -624,33 +625,58 @@
     // --------------------------------------------------------------------------
     // 7. Math & Auto-Fill Page Calculation
     // --------------------------------------------------------------------------
-    function calculateOptimalRows(aspectRatio, paperSize, orientation, marginMm, gapPx, cols) {
+    function getLayoutMetrics(paperSize, orientation, marginMm, gapPx, cols, rows) {
         const paper = PAPER_MM[paperSize] || PAPER_MM.a4;
-        const wMm = orientation === 'landscape' ? paper.h : paper.w;
-        const hMm = orientation === 'landscape' ? paper.w : paper.h;
+        const paperWidthMm = orientation === 'landscape' ? paper.h : paper.w;
+        const paperHeightMm = orientation === 'landscape' ? paper.w : paper.h;
+        const safeMarginMm = Math.max(0, Number(marginMm) || 0);
+        // Gap is entered in CSS px; convert it to physical millimetres once,
+        // then reuse that value for both the browser preview and PDF points.
+        const gapMm = Math.max(0, Number(gapPx) || 0) * (25.4 / 96);
+        const printableWidthMm = Math.max(1, paperWidthMm - (2 * safeMarginMm));
+        const printableHeightMm = Math.max(1, paperHeightMm - (2 * safeMarginMm));
+        const safeCols = Math.max(1, Number(cols) || 1);
+        const safeRows = Math.max(1, Number(rows) || 1);
+        const colWidthMm = Math.max(1, (printableWidthMm - ((safeCols - 1) * gapMm)) / safeCols);
 
-        const printableWidthMm = wMm - (2 * marginMm);
-        const printableHeightMm = hMm - (2 * marginMm);
-        
-        const gapMm = gapPx * 0.264583;
-        const colWidthMm = (printableWidthMm - ((cols - 1) * gapMm)) / cols;
-        const itemHeightMm = colWidthMm / (aspectRatio || 1.778);
-        
-        let rows = Math.floor((printableHeightMm + gapMm) / (itemHeightMm + gapMm));
+        return {
+            paper,
+            paperWidthMm,
+            paperHeightMm,
+            marginMm: safeMarginMm,
+            gapMm,
+            printableWidthMm,
+            printableHeightMm,
+            colWidthMm,
+            cellWidthMm: colWidthMm,
+            cellHeightMm: Math.max(1, (printableHeightMm - ((safeRows - 1) * gapMm)) / safeRows)
+        };
+    }
+
+    function calculateOptimalRows(aspectRatio, paperSize, orientation, marginMm, gapPx, cols) {
+        const metrics = getLayoutMetrics(paperSize, orientation, marginMm, gapPx, cols, 1);
+        const itemHeightMm = metrics.colWidthMm / (aspectRatio || 1.778);
+
+        let rows = Math.floor((metrics.printableHeightMm + metrics.gapMm) / (itemHeightMm + metrics.gapMm));
         return Math.max(1, Math.min(10, rows));
     }
 
+    function getTileMetrics(metrics, aspectRatio) {
+        const safeAspectRatio = Math.max(0.1, Number(aspectRatio) || 1.778);
+        const tileWidthMm = Math.min(metrics.cellWidthMm, metrics.cellHeightMm * safeAspectRatio);
+
+        return {
+            widthMm: tileWidthMm,
+            heightMm: tileWidthMm / safeAspectRatio,
+            aspectRatio: safeAspectRatio
+        };
+    }
+
     function evaluateLegibility(cols, rows, paperSize, orientation, marginMm, gapPx, aspectRatio) {
-        const paper = PAPER_MM[paperSize] || PAPER_MM.a4;
-        const wMm = orientation === 'landscape' ? paper.h : paper.w;
-        const hMm = orientation === 'landscape' ? paper.w : paper.h;
-
-        const printableWidthMm = wMm - (2 * marginMm);
-        const printableHeightMm = hMm - (2 * marginMm);
-        const gapMm = gapPx * 0.264583;
-
-        const widthMm = (printableWidthMm - ((cols - 1) * gapMm)) / cols;
-        const heightMm = widthMm / (aspectRatio || 1.778);
+        const metrics = getLayoutMetrics(paperSize, orientation, marginMm, gapPx, cols, rows);
+        const tileMetrics = getTileMetrics(metrics, aspectRatio);
+        const widthMm = tileMetrics.widthMm;
+        const heightMm = tileMetrics.heightMm;
 
         const widthCm = (widthMm / 10).toFixed(1);
         const heightCm = (heightMm / 10).toFixed(1);
@@ -737,6 +763,18 @@
     // --------------------------------------------------------------------------
     // 8. View Dispatcher & Sheet Renderer
     // --------------------------------------------------------------------------
+    // Coalesce rapid slider events so a drag cannot start a full canvas rebuild
+    // for every single input event.
+    function queueRenderView() {
+        if (renderTimer !== null) {
+            clearTimeout(renderTimer);
+        }
+        renderTimer = setTimeout(() => {
+            renderTimer = null;
+            renderView();
+        }, 50);
+    }
+
     function renderView() {
         saveSettings();
         if (!state.masterPages || state.masterPages.length === 0) return;
@@ -801,6 +839,18 @@
 
             const sheetContainer = document.createElement('div');
             sheetContainer.className = `sheet-container paper-${state.config.paperSize} ${state.config.orientation}`;
+            const sheetMetrics = getLayoutMetrics(
+                state.config.paperSize,
+                state.config.orientation,
+                state.config.margin,
+                state.config.gap,
+                cols,
+                rows
+            );
+            // Set dimensions inline so every supported paper size has identical
+            // preview and print geometry, including A3 and Legal.
+            sheetContainer.style.width = `${sheetMetrics.paperWidthMm}mm`;
+            sheetContainer.style.height = `${sheetMetrics.paperHeightMm}mm`;
 
             // Sheet Header Badge
             const badge = document.createElement('div');
@@ -1063,14 +1113,18 @@
         box.appendChild(canvasClone);
 
         // Calculate physical dimension in cm on paper
-        const paper = PAPER_MM[state.config.paperSize] || PAPER_MM.a4;
-        const orientation = state.config.orientation;
-        const paperW_cm = (orientation === 'landscape' ? paper.h : paper.w) / 10;
-        const printableW_cm = paperW_cm - ((state.config.margin * 2) / 10);
-        const gap_cm = (state.config.gap * 0.264583) / 10;
         const cols = state.config.columns;
-        const tileW_cm = (printableW_cm - ((cols - 1) * gap_cm)) / cols;
-        const tileH_cm = tileW_cm / (samplePage.aspectRatio || 1.778);
+        const metrics = getLayoutMetrics(
+            state.config.paperSize,
+            state.config.orientation,
+            state.config.margin,
+            state.config.gap,
+            cols,
+            state.config.rows
+        );
+        const tileMetrics = getTileMetrics(metrics, samplePage.aspectRatio || state.pdfAspectRatio);
+        const tileW_cm = tileMetrics.widthMm / 10;
+        const tileH_cm = tileMetrics.heightMm / 10;
 
         if (meta) {
             meta.innerHTML = `ขนาดจริงบนกระดาษพิมพ์: <strong>${tileW_cm.toFixed(1)} ซม. × ${tileH_cm.toFixed(1)} ซม.</strong> (ความละเอียด 300 DPI เวกเตอร์แท้)`;
@@ -1244,26 +1298,26 @@
             }
 
             const totalSheets = Math.ceil(activePages.length / itemsPerSheet);
-            const paper = PAPER_MM[state.config.paperSize] || PAPER_MM.a4;
             const orientation = state.config.orientation;
 
             // Dimensions in PDF Points (1mm = 2.834645669 pt)
             const mmToPt = 2.834645669;
-            const paperW_pt = (orientation === 'landscape' ? paper.h : paper.w) * mmToPt;
-            const paperH_pt = (orientation === 'landscape' ? paper.w : paper.h) * mmToPt;
-            const margin_pt = state.config.margin * mmToPt;
-            const gap_pt = state.config.gap * 0.75 * mmToPt;
-
-            const printableW_pt = paperW_pt - (2 * margin_pt);
-            const printableH_pt = paperH_pt - (2 * margin_pt);
-
-            const cellW_pt = (printableW_pt - ((cols - 1) * gap_pt)) / cols;
-            const cellH_pt = (printableH_pt - ((rows - 1) * gap_pt)) / rows;
-
-            let sampleTileH = cellW_pt / (state.pdfAspectRatio || 1.778);
-            if (sampleTileH > cellH_pt) sampleTileH = cellH_pt;
-            const actualGridH_pt = (rows * sampleTileH) + ((rows - 1) * gap_pt);
-            const startY_pt = state.config.centerVertical ? margin_pt + Math.max(0, (printableH_pt - actualGridH_pt) / 2) : margin_pt;
+            const metrics = getLayoutMetrics(
+                state.config.paperSize,
+                orientation,
+                state.config.margin,
+                state.config.gap,
+                cols,
+                rows
+            );
+            const paperW_pt = metrics.paperWidthMm * mmToPt;
+            const paperH_pt = metrics.paperHeightMm * mmToPt;
+            const margin_pt = metrics.marginMm * mmToPt;
+            const gap_pt = metrics.gapMm * mmToPt;
+            const cellW_pt = metrics.cellWidthMm * mmToPt;
+            const cellH_pt = metrics.cellHeightMm * mmToPt;
+            const startX_pt = margin_pt;
+            const startY_pt = margin_pt;
 
             // 1. Create target vector PDF document
             const targetPdfDoc = await PDFDocument.create();
@@ -1320,7 +1374,7 @@
                         curTileW_pt = curTileH_pt * pageAR;
                     }
 
-                    const cellLeft_pt = margin_pt + c * (cellW_pt + gap_pt);
+                    const cellLeft_pt = startX_pt + c * (cellW_pt + gap_pt);
                     // In PDF coordinate space, (0,0) is bottom-left
                     const cellTop_pt = paperH_pt - startY_pt - (r + 1) * cellH_pt - r * gap_pt;
 
@@ -1338,10 +1392,12 @@
                     // Border Style (Vector Rectangle)
                     if (state.config.borderStyle === 'thin') {
                         sheetPage.drawRectangle({
-                            x: tileX_pt,
-                            y: tileY_pt,
-                            width: curTileW_pt,
-                            height: curTileH_pt,
+                            // The web preview borders the full grid cell, not
+                            // only the contained source page.
+                            x: cellLeft_pt,
+                            y: cellTop_pt,
+                            width: cellW_pt,
+                            height: cellH_pt,
                             borderColor: rgb(0.82, 0.84, 0.86),
                             borderWidth: 0.75
                         });
@@ -1354,8 +1410,8 @@
                         const textWidth = font.widthOfTextAtSize(tagText, fontSize);
                         const tagW = textWidth + 10;
                         const tagH = fontSize + 6;
-                        const tagX = tileX_pt + curTileW_pt - tagW - 4;
-                        const tagY = tileY_pt + 4;
+                        const tagX = cellLeft_pt + cellW_pt - tagW - 4;
+                        const tagY = cellTop_pt + 4;
 
                         sheetPage.drawRectangle({
                             x: tagX,
